@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       image_url:
-        description: 'URL HTTPS direta para a imagem original autorizada (opcional se o secret SCHOOL_DAYS_ISO_URL estiver configurado)'
+        description: 'Link HTTPS direto para um arquivo de imagem que você tem direito de usar; não use página de catálogo/ROM (opcional se o secret SCHOOL_DAYS_ISO_URL estiver configurado)'
         required: false
         type: string
 
@@ -59,6 +59,9 @@ jobs:
             $uri = [uri]$env:IMAGE_URL
             if ($uri.Scheme -ne 'https') { throw 'A origem precisa fornecer um endereço HTTPS direto.' }
             $status.sourceHost = $uri.Host
+            if ($uri.AbsolutePath -match '(?i)^/roms/') {
+              throw "O endereço informado é uma página de catálogo de ROMs ($($uri.Host)), não um link direto para um arquivo de imagem. O workflow de análise não navega nem extrai downloads de páginas de catálogo e não contorna respostas HTTP 403. Forneça uma URL HTTPS direta para uma imagem de disco que você tenha direito de usar."
+            }
             $imagePath = Join-Path $PWD 'private/School Days - LXH.iso'
             Write-Host 'Tentando baixar a imagem da origem privada configurada...'
             Invoke-WebRequest -Uri $uri.AbsoluteUri -OutFile $imagePath
@@ -215,7 +218,9 @@ jobs:
             }
             Write-Host 'RESULTADO: DOWNLOAD NÃO REALIZADO'
             Write-Host ('MOTIVO EXATO: {0}' -f $reason)
-            if ($report -and $report.httpStatus -eq 403) {
+            if ($reason -match 'página de catálogo de ROMs') {
+              Write-Host 'AÇÃO NECESSÁRIA: o workflow precisa receber um link HTTPS direto para o arquivo de imagem, não o endereço da página do jogo.'
+            } elseif ($report -and $report.httpStatus -eq 403) {
               Write-Host 'AÇÃO NECESSÁRIA: a origem recusou o download (HTTP 403). Não é falha do PowerShell nem da extração. Informe uma origem autorizada que permita download HTTPS direto; não reutilize um endereço que continue retornando 403.'
             } else {
               Write-Host 'AÇÃO NECESSÁRIA: preencha image_url na execução manual ou configure SCHOOL_DAYS_ISO_URL com uma URL HTTPS direta para uma imagem de disco que você tenha direito de usar.'
