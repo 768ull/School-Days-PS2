@@ -1,6 +1,10 @@
 name: Analyze original School Days disc
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/analyze-original-disc.yml'
   workflow_dispatch:
 
 permissions:
@@ -12,7 +16,7 @@ concurrency:
 
 jobs:
   analyze-disc:
-    name: Extract and inventory the user's original PS2 image
+    name: Check download, extract and inventory on Windows
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -24,34 +28,65 @@ jobs:
         with:
           python-version: '3.x'
 
-      - name: Download image from the user's private source
+      - name: Download image and record whether it succeeded
+        id: download-image
         shell: pwsh
         env:
           IMAGE_URL: ${{ secrets.SCHOOL_DAYS_ISO_URL }}
           EXPECTED_SHA256: ${{ secrets.SCHOOL_DAYS_ISO_SHA256 }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ([string]::IsNullOrWhiteSpace($env:IMAGE_URL)) {
-            throw 'Missing Actions secret SCHOOL_DAYS_ISO_URL. Set it to a direct HTTPS download URL for an image you own or are authorized to use.'
+          New-Item -ItemType Directory -Force -Path 'download-status', 'private' | Out-Null
+          $status = [ordered]@{
+            checkedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+            downloaded = $false
+            sourceHost = $null
+            fileName = 'School Days - LXH.iso'
+            sizeBytes = 0
+            sha256 = $null
+            result = 'NOT_DOWNLOADED'
+            reason = $null
           }
-          $uri = [uri]$env:IMAGE_URL
-          if ($uri.Scheme -ne 'https') { throw 'The image source must use HTTPS.' }
-          New-Item -ItemType Directory -Force -Path 'private' | Out-Null
-          $imagePath = Join-Path $PWD 'private/School Days - LXH.iso'
-          Write-Host 'Downloading the user-provided image into the temporary Windows runner...'
-          Invoke-WebRequest -Uri $uri.AbsoluteUri -OutFile $imagePath
-          if (-not (Test-Path -LiteralPath $imagePath -PathType Leaf)) { throw 'Image download did not produce a file.' }
-          $file = Get-Item -LiteralPath $imagePath
-          if ($file.Length -lt 1048576) { throw 'Downloaded file is unexpectedly small; check that the URL points directly to the disc image, not an HTML page.' }
-          $hash = (Get-FileHash -LiteralPath $imagePath -Algorithm SHA256).Hash
-          Write-Host ('Downloaded bytes: {0:N0}' -f $file.Length)
-          Write-Host ('SHA-256: {0}' -f $hash)
-          if (-not [string]::IsNullOrWhiteSpace($env:EXPECTED_SHA256)) {
-            if ($hash -ne $env:EXPECTED_SHA256.Trim().ToUpperInvariant()) { throw 'SHA-256 does not match SCHOOL_DAYS_ISO_SHA256.' }
-            Write-Host 'SHA-256 matches the expected value.'
+          try {
+            if ([string]::IsNullOrWhiteSpace($env:IMAGE_URL)) {
+              throw 'O secret SCHOOL_DAYS_ISO_URL não está configurado. Nenhum download foi iniciado.'
+            }
+            $uri = [uri]$env:IMAGE_URL
+            if ($uri.Scheme -ne 'https') { throw 'A origem precisa fornecer um endereço HTTPS direto.' }
+            $status.sourceHost = $uri.Host
+            $imagePath = Join-Path $PWD 'private/School Days - LXH.iso'
+            Write-Host 'Tentando baixar a imagem da origem privada configurada...'
+            Invoke-WebRequest -Uri $uri.AbsoluteUri -OutFile $imagePath
+            if (-not (Test-Path -LiteralPath $imagePath -PathType Leaf)) { throw 'O download não produziu um arquivo.' }
+            $file = Get-Item -LiteralPath $imagePath
+            if ($file.Length -lt 1048576) { throw 'O arquivo baixado tem menos de 1 MiB; o endereço pode retornar uma página HTML em vez da imagem.' }
+            $hash = (Get-FileHash -LiteralPath $imagePath -Algorithm SHA256).Hash
+            if (-not [string]::IsNullOrWhiteSpace($env:EXPECTED_SHA256)) {
+              if ($hash -ne $env:EXPECTED_SHA256.Trim().ToUpperInvariant()) { throw 'O SHA-256 baixado não corresponde ao secret SCHOOL_DAYS_ISO_SHA256.' }
+            }
+            $status.downloaded = $true
+            $status.result = 'DOWNLOADED'
+            $status.sizeBytes = $file.Length
+            $status.sha256 = $hash
+            $status.reason = 'Download concluído e arquivo verificado.'
+            'download_ok=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host ('DOWNLOAD_OK bytes={0} sha256={1}' -f $file.Length, $hash)
+          } catch {
+            $status.reason = $_.Exception.Message
+            'download_ok=false' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Warning ('DOWNLOAD_NOT_OK: {0}' -f $status.reason)
+          } finally {
+            $status | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 -Path 'download-status/download-status.json'
+            if (-not $status.downloaded) {
+              'DOWNLOAD_STATUS=NOT_DOWNLOADED' | Set-Content -Encoding utf8 -Path 'download-status/download-status.txt'
+              ('REASON={0}' -f $status.reason) | Add-Content -Encoding utf8 -Path 'download-status/download-status.txt'
+            } else {
+              ('DOWNLOAD_STATUS=DOWNLOADED; BYTES={0}; SHA256={1}' -f $status.sizeBytes, $status.sha256) | Set-Content -Encoding utf8 -Path 'download-status/download-status.txt'
+            }
           }
 
       - name: Locate or install 7-Zip
+        if: steps.download-image.outputs.download_ok == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -69,12 +104,16 @@ jobs:
           "SEVEN_ZIP_PATH=$sevenZip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Extract disc and generate inventory
+        id: extract-disc
+        if: steps.download-image.outputs.download_ok == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           ./scripts/analyze-disc.ps1 -IsoPath 'private/School Days - LXH.iso' -SevenZipPath $env:SEVEN_ZIP_PATH
 
       - name: Scan extracted files for Japanese text candidates
+        id: scan-text
+        if: steps.extract-disc.outcome == 'success'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -97,21 +136,63 @@ jobs:
           Write-Host ('Japanese text candidates detected: {0}' -f $rows.Count)
           Write-Host 'Raw extracted strings are not included in the artifact.'
 
-      - name: Upload technical reports only
+      - name: Write final processing status
+        if: always()
+        shell: pwsh
+        env:
+          DOWNLOAD_OUTCOME: ${{ steps.download-image.outcome }}
+          DOWNLOAD_OK: ${{ steps.download-image.outputs.download_ok }}
+          EXTRACT_OUTCOME: ${{ steps.extract-disc.outcome }}
+          SCAN_OUTCOME: ${{ steps.scan-text.outcome }}
+        run: |
+          $statusPath = 'download-status/download-status.json'
+          if (Test-Path -LiteralPath $statusPath) {
+            $status = Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
+          } else {
+            $status = [pscustomobject]@{ downloaded = $false; result = 'NOT_DOWNLOADED'; reason = 'O passo de download não foi executado.' }
+          }
+          $status | Add-Member -NotePropertyName downloadStep -NotePropertyValue $env:DOWNLOAD_OUTCOME -Force
+          $status | Add-Member -NotePropertyName extractionStep -NotePropertyValue $env:EXTRACT_OUTCOME -Force
+          $status | Add-Member -NotePropertyName textScanStep -NotePropertyValue $env:SCAN_OUTCOME -Force
+          $status | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 -Path $statusPath
+          @(
+            ('DOWNLOAD_STATUS={0}' -f $status.result),
+            ('DOWNLOAD_STEP={0}' -f $env:DOWNLOAD_OUTCOME),
+            ('EXTRACTION_STEP={0}' -f $env:EXTRACT_OUTCOME),
+            ('TEXT_SCAN_STEP={0}' -f $env:SCAN_OUTCOME),
+            ('REASON={0}' -f $status.reason)
+          ) | Set-Content -Encoding utf8 -Path 'download-status/download-status.txt'
+
+      - name: Upload download status and technical reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: school-days-disc-analysis
+          name: school-days-download-status
           path: |
+            download-status/download-status.json
+            download-status/download-status.txt
             .work/school-days/reports/disc-summary.json
             .work/school-days/reports/disc-file-inventory.csv
             .work/school-days/reports/source-image-hash.csv
             .work/school-days/reports/text-candidate-summary.csv
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
 
-      - name: Remove local image and extracted game files from runner
+      - name: Remove temporary image and extracted game files
         if: always()
         shell: pwsh
         run: |
           Remove-Item -LiteralPath 'private' -Recurse -Force -ErrorAction SilentlyContinue
           Remove-Item -LiteralPath '.work/school-days/extracted' -Recurse -Force -ErrorAction SilentlyContinue
+
+      - name: Fail the run if download or processing did not finish
+        if: always()
+        shell: pwsh
+        env:
+          DOWNLOAD_OK: ${{ steps.download-image.outputs.download_ok }}
+          EXTRACT_OUTCOME: ${{ steps.extract-disc.outcome }}
+          SCAN_OUTCOME: ${{ steps.scan-text.outcome }}
+        run: |
+          if ($env:DOWNLOAD_OK -ne 'true') { throw 'Download not completed. Open the school-days-download-status artifact to see the exact reason.' }
+          if ($env:EXTRACT_OUTCOME -ne 'success') { throw 'Disc extraction did not complete. Check the workflow logs.' }
+          if ($env:SCAN_OUTCOME -ne 'success') { throw 'Japanese text scan did not complete. Check the workflow logs.' }
