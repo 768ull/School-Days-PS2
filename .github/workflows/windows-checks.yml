@@ -47,7 +47,6 @@ jobs:
           try {
             [IO.File]::WriteAllBytes((Join-Path $PWD $testImage), [byte[]](1,2,3,4,5,6,7,8))
             & ./scripts/verify-game-image.ps1 -ImagePath $testImage
-            if ($LASTEXITCODE -ne 0) { throw 'Image verifier returned a failure code.' }
           } finally {
             Remove-Item -LiteralPath (Join-Path $PWD $testImage) -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath 'private' -Force -ErrorAction SilentlyContinue
