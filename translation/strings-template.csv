@@ -1,0 +1,2 @@
+source_file,offset_hex,encoding,source_ja,translation_pt_br,translator_notes
+DATA/EXAMPLE.BIN,0x000000,cp932,（linha de exemplo）, (remover esta linha e inserir texto real),Exemplo estrutural apenas; não é texto extraído do jogo
