@@ -1,0 +1,18 @@
+# Imagens e cópias locais de jogos (não enviar ao GitHub)
+/private/
+/game-images/
+*.iso
+*.bin
+*.cue
+*.chd
+*.cso
+*.gz
+*.zip
+*.7z
+*.rar
+
+# Temporários
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
