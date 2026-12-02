@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 SHIFT_JIS_RUN = re.compile(rb'(?:[\x81-\x9f\xe0-\xfc][\x40-\x7e\x80-\xfc]){2,}')
-JAPANESE_RUN = re.compile(r'[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\u々\uー]{2,}')
+JAPANESE_RUN = re.compile(r'[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff々ー]{2,}')
 
 def japanese_count(value: str) -> int:
     return sum(
