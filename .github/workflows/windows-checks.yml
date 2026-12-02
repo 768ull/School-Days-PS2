@@ -23,7 +23,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $files = @(
             'scripts/verify-game-image.ps1',
-            'scripts/run-school-days.ps1'
+            'scripts/run-school-days.ps1',
+            'scripts/analyze-disc.ps1',
+            'scripts/create-translation-patch.ps1'
           )
           foreach ($file in $files) {
             $tokens = $null
