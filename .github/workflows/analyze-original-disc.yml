@@ -1,0 +1,117 @@
+name: Analyze original School Days disc
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: school-days-disc-analysis
+  cancel-in-progress: false
+
+jobs:
+  analyze-disc:
+    name: Extract and inventory the user's original PS2 image
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Download image from the user's private source
+        shell: pwsh
+        env:
+          IMAGE_URL: ${{ secrets.SCHOOL_DAYS_ISO_URL }}
+          EXPECTED_SHA256: ${{ secrets.SCHOOL_DAYS_ISO_SHA256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:IMAGE_URL)) {
+            throw 'Missing Actions secret SCHOOL_DAYS_ISO_URL. Set it to a direct HTTPS download URL for an image you own or are authorized to use.'
+          }
+          $uri = [uri]$env:IMAGE_URL
+          if ($uri.Scheme -ne 'https') { throw 'The image source must use HTTPS.' }
+          New-Item -ItemType Directory -Force -Path 'private' | Out-Null
+          $imagePath = Join-Path $PWD 'private/School Days - LXH.iso'
+          Write-Host 'Downloading the user-provided image into the temporary Windows runner...'
+          Invoke-WebRequest -Uri $uri.AbsoluteUri -OutFile $imagePath
+          if (-not (Test-Path -LiteralPath $imagePath -PathType Leaf)) { throw 'Image download did not produce a file.' }
+          $file = Get-Item -LiteralPath $imagePath
+          if ($file.Length -lt 1048576) { throw 'Downloaded file is unexpectedly small; check that the URL points directly to the disc image, not an HTML page.' }
+          $hash = (Get-FileHash -LiteralPath $imagePath -Algorithm SHA256).Hash
+          Write-Host ('Downloaded bytes: {0:N0}' -f $file.Length)
+          Write-Host ('SHA-256: {0}' -f $hash)
+          if (-not [string]::IsNullOrWhiteSpace($env:EXPECTED_SHA256)) {
+            if ($hash -ne $env:EXPECTED_SHA256.Trim().ToUpperInvariant()) { throw 'SHA-256 does not match SCHOOL_DAYS_ISO_SHA256.' }
+            Write-Host 'SHA-256 matches the expected value.'
+          }
+
+      - name: Locate or install 7-Zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidates = @(
+            (Join-Path $env:ProgramFiles '7-Zip\7z.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} '7-Zip\7z.exe')
+          )
+          $sevenZip = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+          if (-not $sevenZip) {
+            choco install 7zip -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install 7-Zip.' }
+            $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+          }
+          if (-not (Test-Path -LiteralPath $sevenZip -PathType Leaf)) { throw '7-Zip executable not found.' }
+          "SEVEN_ZIP_PATH=$sevenZip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Extract disc and generate inventory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./scripts/analyze-disc.ps1 -IsoPath 'private/School Days - LXH.iso' -SevenZipPath $env:SEVEN_ZIP_PATH
+
+      - name: Scan extracted files for Japanese text candidates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $reports = '.work/school-days/reports'
+          $candidateCsv = Join-Path $reports 'text-candidates-private.csv'
+          python ./scripts/find-text-candidates.py '.work/school-days/extracted' $candidateCsv
+          if ($LASTEXITCODE -ne 0) { throw 'Japanese text candidate scan failed.' }
+          $rows = @(Import-Csv -LiteralPath $candidateCsv)
+          $summary = $rows | Group-Object source_file, encoding | ForEach-Object {
+            $first = $_.Group | Select-Object -First 1
+            [pscustomobject]@{
+              SourceFile = $first.source_file
+              Encoding = $first.encoding
+              CandidateCount = $_.Count
+              FirstOffset = $first.offset_hex
+            }
+          }
+          $summary | Sort-Object SourceFile | Export-Csv -NoTypeInformation -Encoding utf8 -Path (Join-Path $reports 'text-candidate-summary.csv')
+          Remove-Item -LiteralPath $candidateCsv -Force
+          Write-Host ('Japanese text candidates detected: {0}' -f $rows.Count)
+          Write-Host 'Raw extracted strings are not included in the artifact.'
+
+      - name: Upload technical reports only
+        uses: actions/upload-artifact@v4
+        with:
+          name: school-days-disc-analysis
+          path: |
+            .work/school-days/reports/disc-summary.json
+            .work/school-days/reports/disc-file-inventory.csv
+            .work/school-days/reports/source-image-hash.csv
+            .work/school-days/reports/text-candidate-summary.csv
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove local image and extracted game files from runner
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item -LiteralPath 'private' -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item -LiteralPath '.work/school-days/extracted' -Recurse -Force -ErrorAction SilentlyContinue
