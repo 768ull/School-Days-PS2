@@ -18,6 +18,8 @@ Não use links de sites de ROMs não autorizados. O endereço precisa baixar dir
 
 Estados:
 
+- `HTTP 403 (Forbidden)`: a origem recusou o pedido do runner. Isso é uma recusa do servidor remoto, não uma falha do script de extração. Não tente contornar bloqueios de acesso; use uma origem autorizada que permita download HTTPS direto.
+
 - `DOWNLOAD_STATUS=DOWNLOADED`: o runner baixou um arquivo maior que 1 MiB e calculou o SHA-256; se o secret de hash existir, ele também foi conferido.
 - `DOWNLOAD_STATUS=NOT_DOWNLOADED`: nenhum arquivo válido foi baixado. `REASON` mostra o motivo exato.
 
