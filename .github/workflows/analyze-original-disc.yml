@@ -185,7 +185,7 @@ jobs:
           Remove-Item -LiteralPath 'private' -Recurse -Force -ErrorAction SilentlyContinue
           Remove-Item -LiteralPath '.work/school-days/extracted' -Recurse -Force -ErrorAction SilentlyContinue
 
-      - name: Fail the run if download or processing did not finish
+      - name: Report the exact download or processing failure
         if: always()
         shell: pwsh
         env:
@@ -193,6 +193,23 @@ jobs:
           EXTRACT_OUTCOME: ${{ steps.extract-disc.outcome }}
           SCAN_OUTCOME: ${{ steps.scan-text.outcome }}
         run: |
-          if ($env:DOWNLOAD_OK -ne 'true') { throw 'Download not completed. Open the school-days-download-status artifact to see the exact reason.' }
-          if ($env:EXTRACT_OUTCOME -ne 'success') { throw 'Disc extraction did not complete. Check the workflow logs.' }
-          if ($env:SCAN_OUTCOME -ne 'success') { throw 'Japanese text scan did not complete. Check the workflow logs.' }
+          $ErrorActionPreference = 'Stop'
+          $statusPath = 'download-status/download-status.json'
+          if ($env:DOWNLOAD_OK -ne 'true') {
+            $reason = 'O secret SCHOOL_DAYS_ISO_URL não está configurado ou a origem HTTPS não forneceu uma imagem válida.'
+            if (Test-Path -LiteralPath $statusPath) {
+              $report = Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
+              if (-not [string]::IsNullOrWhiteSpace($report.reason)) { $reason = $report.reason }
+            }
+            Write-Host 'RESULTADO: DOWNLOAD NÃO REALIZADO'
+            Write-Host ('MOTIVO EXATO: {0}' -f $reason)
+            Write-Host 'AÇÃO NECESSÁRIA: configure SCHOOL_DAYS_ISO_URL com uma URL HTTPS direta para uma imagem de disco que você tenha direito de usar.'
+            throw ('Download não realizado: {0}' -f $reason)
+          }
+          if ($env:EXTRACT_OUTCOME -ne 'success') {
+            throw ('Download concluído, mas extração falhou. Resultado da extração: {0}' -f $env:EXTRACT_OUTCOME)
+          }
+          if ($env:SCAN_OUTCOME -ne 'success') {
+            throw ('Extração concluída, mas a busca por textos japoneses falhou. Resultado da busca: {0}' -f $env:SCAN_OUTCOME)
+          }
+          Write-Host 'RESULTADO: DOWNLOAD, EXTRAÇÃO E BUSCA DE TEXTOS CONCLUÍDOS.'
