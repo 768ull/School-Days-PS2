@@ -19,7 +19,7 @@ O workflow [Analyze original School Days disc](.github/workflows/analyze-origina
 
 Configure o secret `SCHOOL_DAYS_ISO_URL` com um link direto HTTPS para uma imagem que você tenha direito de usar. Opcionalmente, configure `SCHOOL_DAYS_ISO_SHA256` com o hash esperado. Depois, abra **Actions → Analyze original School Days disc → Run workflow**.
 
-O workflow devolve apenas relatórios técnicos (serial, hashes, inventário e contagem de candidatos por arquivo). Ele não publica nem armazena a ISO, os arquivos extraídos ou as falas detectadas. Consulte [o guia do runner](docs/WINDOWS_RUNNER_ANALYSIS.md).
+O workflow devolve apenas relatórios técnicos (serial, hashes, inventário e contagem de candidatos por arquivo). Ele não publica nem armazena a ISO, os arquivos extraídos ou as falas detectadas. Consulte [o guia do runner](docs/WINDOWS_RUNNER_ANALYSIS.md) e o [procedimento específico para resolver HTTP 403](docs/RESOLVER-403.md).
 
 ## Pipeline local alternativo
 
