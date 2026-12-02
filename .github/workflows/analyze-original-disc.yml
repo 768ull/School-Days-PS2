@@ -46,6 +46,7 @@ jobs:
             sizeBytes = 0
             sha256 = $null
             result = 'NOT_DOWNLOADED'
+            httpStatus = $null
             reason = $null
           }
           try {
@@ -76,7 +77,14 @@ jobs:
             'download_ok=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             Write-Host ('DOWNLOAD_OK bytes={0} sha256={1}' -f $file.Length, $hash)
           } catch {
-            $status.reason = $_.Exception.Message
+            $exception = $_.Exception
+            try { $status.httpStatus = [int]$exception.Response.StatusCode } catch { $status.httpStatus = $null }
+            if ($status.httpStatus -eq 403) {
+              $hostName = if ($status.sourceHost) { $status.sourceHost } else { 'origem informada' }
+              $status.reason = "HTTP 403 (Forbidden) retornado por $hostName. O servidor de origem recusou o download automatizado. O workflow não tentará contornar esse bloqueio; use uma origem autorizada que permita download HTTPS direto."
+            } else {
+              $status.reason = $exception.Message
+            }
             'download_ok=false' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             Write-Warning ('DOWNLOAD_NOT_OK: {0}' -f $status.reason)
           } finally {
@@ -207,7 +215,11 @@ jobs:
             }
             Write-Host 'RESULTADO: DOWNLOAD NÃO REALIZADO'
             Write-Host ('MOTIVO EXATO: {0}' -f $reason)
-            Write-Host 'AÇÃO NECESSÁRIA: preencha image_url na execução manual ou configure SCHOOL_DAYS_ISO_URL com uma URL HTTPS direta para uma imagem de disco que você tenha direito de usar.'
+            if ($report -and $report.httpStatus -eq 403) {
+              Write-Host 'AÇÃO NECESSÁRIA: a origem recusou o download (HTTP 403). Não é falha do PowerShell nem da extração. Informe uma origem autorizada que permita download HTTPS direto; não reutilize um endereço que continue retornando 403.'
+            } else {
+              Write-Host 'AÇÃO NECESSÁRIA: preencha image_url na execução manual ou configure SCHOOL_DAYS_ISO_URL com uma URL HTTPS direta para uma imagem de disco que você tenha direito de usar.'
+            }
             throw ('Download não realizado: {0}' -f $reason)
           }
           if ($env:EXTRACT_OUTCOME -ne 'success') {
