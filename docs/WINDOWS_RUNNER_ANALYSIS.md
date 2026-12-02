@@ -8,7 +8,7 @@ Na tela **Run workflow**, há um campo chamado `image_url`. Você pode colar ali
 
 Opcionalmente, configure `SCHOOL_DAYS_ISO_SHA256` com o hash esperado para validar a integridade do arquivo.
 
-Não use links de sites de ROMs não autorizados. O endereço precisa baixar diretamente a imagem, e não uma página HTML ou uma página que dependa de login/cookies.
+Não use links de sites de ROMs não autorizados. **Atenção:** os endereços de catálogo como `romspure.cc/roms/...` e `romsfun.com/roms/...` são páginas do jogo, não links diretos para a imagem. O workflow agora identifica o caminho `/roms/` e informa que esse tipo de URL não serve como `image_url`. Ele não automatiza a navegação nem tenta contornar HTTP 403. O endereço precisa baixar diretamente uma imagem de disco autorizada, e não uma página HTML ou uma página que dependa de login/cookies.
 
 ## Conferir se baixou
 
