@@ -11,11 +11,16 @@ permissions:
 
 jobs:
   windows-check:
-    name: Validate PowerShell scripts and local-image verifier
+    name: Validate translation tools on Windows
     runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
 
       - name: Parse PowerShell scripts
         shell: pwsh
@@ -38,6 +43,25 @@ jobs:
               throw "PowerShell syntax validation failed: $file"
             }
             Write-Host "PowerShell syntax OK: $file"
+          }
+
+      - name: Check Python syntax
+        shell: pwsh
+        run: python -m py_compile scripts/find-text-candidates.py
+
+      - name: Test Japanese string detection
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path '.work/test-input' | Out-Null
+          try {
+            [IO.File]::WriteAllBytes((Join-Path $PWD '.work/test-input/sample.bin'), [byte[]](0x83,0x81,0x83,0x6A,0x83,0x85,0x81,0x5B))
+            python scripts/find-text-candidates.py .work/test-input .work/test-output.csv
+            if ($LASTEXITCODE -ne 0) { throw 'Text candidate scanner failed.' }
+            $csv = Import-Csv '.work/test-output.csv'
+            if (-not ($csv | Where-Object { $_.source_ja -like '*メニュー*' })) { throw 'Japanese test string was not detected.' }
+          } finally {
+            Remove-Item -LiteralPath '.work' -Recurse -Force -ErrorAction SilentlyContinue
           }
 
       - name: Test image verifier with a temporary dummy file
