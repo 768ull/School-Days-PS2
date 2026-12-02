@@ -64,6 +64,21 @@ jobs:
             Remove-Item -LiteralPath '.work' -Recurse -Force -ErrorAction SilentlyContinue
           }
 
+
+      - name: Test UTF-16LE Japanese string detection
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path '.work/test-input' | Out-Null
+          try {
+            [IO.File]::WriteAllBytes((Join-Path $PWD '.work/test-input/utf16.bin'), [Text.Encoding]::Unicode.GetBytes('学校'))
+            python scripts/find-text-candidates.py .work/test-input .work/test-utf16.csv
+            if ($LASTEXITCODE -ne 0) { throw 'UTF-16LE text scan failed.' }
+            $csv = Import-Csv '.work/test-utf16.csv'
+            if (-not ($csv | Where-Object { $_.source_ja -like '*学校*' -and $_.encoding -eq 'utf-16le' })) { throw 'UTF-16LE Japanese test string was not detected.' }
+          } finally {
+            Remove-Item -LiteralPath '.work' -Recurse -Force -ErrorAction SilentlyContinue
+          }
       - name: Test image verifier with a temporary dummy file
         shell: pwsh
         run: |
