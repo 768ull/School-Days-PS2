@@ -15,7 +15,7 @@ Não misture revisões. O inventário precisa confirmar o serial do disco antes 
 
 ## Fazer o servidor Windows analisar o disco
 
-O workflow [Analyze original School Days disc](.github/workflows/analyze-original-disc.yml) usa um runner Windows temporário para baixar uma imagem de uma origem privada fornecida por você, extrair o disco e procurar arquivos que possam conter texto japonês.
+O workflow [Analyze original School Days disc](.github/workflows/analyze-original-disc.yml) usa um runner Windows temporário para baixar uma imagem de uma origem privada fornecida por você, extrair o disco e procurar arquivos que possam conter texto japonês. Cada execução publica o artefato `school-days-download-status`, com o estado `DOWNLOADED` ou `NOT_DOWNLOADED` e o motivo. Abra **Actions → execução mais recente → Artifacts** para conferir.
 
 Configure o secret `SCHOOL_DAYS_ISO_URL` com um link direto HTTPS para uma imagem que você tenha direito de usar. Opcionalmente, configure `SCHOOL_DAYS_ISO_SHA256` com o hash esperado. Depois, abra **Actions → Analyze original School Days disc → Run workflow**.
 
