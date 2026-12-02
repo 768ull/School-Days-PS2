@@ -1,11 +1,12 @@
 name: Analyze original School Days disc
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/analyze-original-disc.yml'
   workflow_dispatch:
+    inputs:
+      image_url:
+        description: 'URL HTTPS direta para a imagem original autorizada (opcional se o secret SCHOOL_DAYS_ISO_URL estiver configurado)'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -32,7 +33,7 @@ jobs:
         id: download-image
         shell: pwsh
         env:
-          IMAGE_URL: ${{ secrets.SCHOOL_DAYS_ISO_URL }}
+          IMAGE_URL: ${{ inputs.image_url || secrets.SCHOOL_DAYS_ISO_URL }}
           EXPECTED_SHA256: ${{ secrets.SCHOOL_DAYS_ISO_SHA256 }}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -48,8 +49,11 @@ jobs:
             reason = $null
           }
           try {
+            if (-not [string]::IsNullOrWhiteSpace($env:IMAGE_URL)) {
+              Write-Output ('::add-mask::{0}' -f $env:IMAGE_URL)
+            }
             if ([string]::IsNullOrWhiteSpace($env:IMAGE_URL)) {
-              throw 'O secret SCHOOL_DAYS_ISO_URL não está configurado. Nenhum download foi iniciado.'
+              throw 'Nenhum endereço foi informado. Preencha image_url ao executar o workflow ou configure o secret SCHOOL_DAYS_ISO_URL.'
             }
             $uri = [uri]$env:IMAGE_URL
             if ($uri.Scheme -ne 'https') { throw 'A origem precisa fornecer um endereço HTTPS direto.' }
@@ -203,7 +207,7 @@ jobs:
             }
             Write-Host 'RESULTADO: DOWNLOAD NÃO REALIZADO'
             Write-Host ('MOTIVO EXATO: {0}' -f $reason)
-            Write-Host 'AÇÃO NECESSÁRIA: configure SCHOOL_DAYS_ISO_URL com uma URL HTTPS direta para uma imagem de disco que você tenha direito de usar.'
+            Write-Host 'AÇÃO NECESSÁRIA: preencha image_url na execução manual ou configure SCHOOL_DAYS_ISO_URL com uma URL HTTPS direta para uma imagem de disco que você tenha direito de usar.'
             throw ('Download não realizado: {0}' -f $reason)
           }
           if ($env:EXTRACT_OUTCOME -ne 'success') {
