@@ -1,41 +1,52 @@
-# School Days — Projeto PS2
+# School Days — Projeto PS2 / Tradução PT-BR
 
-Este repositório é a base do projeto relacionado a **School Days: L×H (PlayStation 2)**.
+Projeto de engenharia reversa, localização e criação de um patch em português brasileiro para **School Days L×H (PlayStation 2)**.
 
-> **Aviso:** o repositório não distribui o jogo, imagens de disco ou BIOS. Use uma imagem extraída de uma mídia original que você possua e mantenha-a fora deste repositório público.
+> O repositório não distribui o jogo, imagens de disco, BIOS nem recursos originais. Use uma cópia de segurança da sua própria mídia e mantenha imagens e extrações no computador local.
 
-## Estrutura
+## Versões japonesas conhecidas
 
-- `docs/LEGAL_GAME_IMAGE.md`: orientações para preparar uma imagem local.
-- `scripts/verify-game-image.ps1`: valida a presença da imagem e calcula seu SHA-256.
-- `scripts/run-school-days.ps1`: inicia a imagem local no PCSX2 instalado no Windows.
-- `.github/workflows/windows-checks.yml`: valida scripts e o verificador em um runner Windows temporário.
-- `private/`: diretório local para a imagem; é ignorado pelo Git.
+| Edição | Identificador |
+|---|---|
+| Edição padrão | `SLPM-67015` |
+| Primeira impressão / edição limitada | `INCH-0004` |
 
-## Executar no Windows
+Não misture revisões. O inventário local deve confirmar o serial do disco antes de qualquer patch. As edições foram catalogadas como DVD-9 e o jogo possui menus em japonês.
 
-1. Instale o PCSX2 por meio do [site oficial](https://pcsx2.net/).
-2. Configure uma BIOS de PS2 obtida legalmente do seu próprio console.
-3. Coloque sua imagem em `private/School Days - LXH.iso`.
-4. Na raiz do repositório, execute:
+## Pipeline inicial de tradução
+
+1. Instale 7-Zip e Python 3 no Windows.
+2. Coloque sua imagem original em `private/School Days - LXH.iso`.
+3. Execute:
 
 ```powershell
 .\scripts\verify-game-image.ps1
-.\scripts\run-school-days.ps1 -Fullscreen
+.\scripts\analyze-disc.ps1 -IsoPath 'private\School Days - LXH.iso'
+python .\scripts\find-text-candidates.py .work\school-days\extracted .work\school-days\reports\text-candidates.csv
 ```
 
-Para indicar onde está o executável do emulador:
+4. Revise `disc-file-inventory.csv`, `disc-summary.json` e `text-candidates.csv`. A busca é preliminar: arquivos compactados/criptografados e texto incorporado a vídeos exigem análise específica.
+5. Registre as traduções em `translation/strings-template.csv`, preserve códigos de controle e teste menus, escolhas, backlog, salvamentos e finais.
+6. Quando existir uma imagem traduzida testada, gere um patch local com `scripts/create-translation-patch.ps1`.
+
+Consulte [o fluxo completo](docs/TRANSLATION_WORKFLOW.md).
+
+## Executar a imagem original ou traduzida
+
+Com PCSX2 instalado e BIOS obtida legalmente do seu próprio console, use:
 
 ```powershell
-.\scripts\run-school-days.ps1 -PCSX2Path 'C:\Emulators\PCSX2\pcsx2-qt.exe' -Fullscreen
+.\scripts\run-school-days.ps1 -ImagePath 'private\School Days - LXH.iso' -Fullscreen
 ```
 
-O launcher não baixa nem altera o jogo. A linha de comando usada para abrir a imagem segue a documentação oficial do PCSX2.
+## Automação
 
-## Automação Windows
+O workflow `.github/workflows/windows-checks.yml` valida sintaxe e testes pequenos em um runner Windows temporário. Ele não baixa nem recebe a imagem do jogo.
 
-O workflow em `.github/workflows/windows-checks.yml` usa `windows-latest` para validar os scripts. Esse runner é provisionado temporariamente durante cada execução; não é uma máquina virtual permanente guardada dentro do repositório e não recebe nem baixa a ROM.
+## O que ainda precisa ser analisado
 
-## Proteção da imagem
+School Days L×H é apresentado como uma aventura de animação completa. Antes de traduzir os diálogos, precisamos verificar no disco se eles estão em scripts/texto, em recursos compactados ou incorporados nos vídeos. Menus e escolhas são os primeiros alvos; legendas de diálogos dependem da estrutura real dos recursos.
 
-Os formatos de imagem estão excluídos pelo `.gitignore`. Não adicione ISO, BIOS ou arquivos do jogo em commits, releases ou artefatos públicos.
+## Privacidade e direitos autorais
+
+ISO, BIOS, assets extraídos e imagens modificadas são ignorados pelo Git. O projeto compartilha ferramentas, documentação, traduções originais e, após revisão, apenas um patch compatível com a revisão de origem — nunca a imagem integral do jogo.
