@@ -1,6 +1,9 @@
-# Imagens e cópias locais de jogos (não enviar ao GitHub)
+# Original media, extracted assets, and translated working images
 /private/
 /game-images/
+/.work/
+/reports/
+/dist/
 *.iso
 *.bin
 *.cue
@@ -11,7 +14,9 @@
 *.7z
 *.rar
 
-# Temporários
+# Python/Windows temporaries
+__pycache__/
+*.py[cod]
 *.tmp
 *.log
 .DS_Store
