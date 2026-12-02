@@ -2,7 +2,7 @@
 
 Projeto de engenharia reversa, localização e criação de um patch em português brasileiro para **School Days L×H (PlayStation 2)**.
 
-> O repositório não distribui o jogo, imagens de disco, BIOS nem recursos originais. Use uma cópia de segurança da sua própria mídia e mantenha imagens e extrações no computador local.
+> O repositório não distribui o jogo, imagens de disco, BIOS nem recursos originais. Use uma cópia de segurança da sua própria mídia e mantenha imagens e extrações no computador/armazenamento privado.
 
 ## Versões japonesas conhecidas
 
@@ -11,42 +11,36 @@ Projeto de engenharia reversa, localização e criação de um patch em portugu�
 | Edição padrão | `SLPM-67015` |
 | Primeira impressão / edição limitada | `INCH-0004` |
 
-Não misture revisões. O inventário local deve confirmar o serial do disco antes de qualquer patch. As edições foram catalogadas como DVD-9 e o jogo possui menus em japonês.
+Não misture revisões. O inventário precisa confirmar o serial do disco antes de qualquer patch.
 
-## Pipeline inicial de tradução
+## Fazer o servidor Windows analisar o disco
 
-1. Instale 7-Zip e Python 3 no Windows.
-2. Coloque sua imagem original em `private/School Days - LXH.iso`.
-3. Execute:
+O workflow [Analyze original School Days disc](.github/workflows/analyze-original-disc.yml) usa um runner Windows temporário para baixar uma imagem de uma origem privada fornecida por você, extrair o disco e procurar arquivos que possam conter texto japonês.
+
+Configure o secret `SCHOOL_DAYS_ISO_URL` com um link direto HTTPS para uma imagem que você tenha direito de usar. Opcionalmente, configure `SCHOOL_DAYS_ISO_SHA256` com o hash esperado. Depois, abra **Actions → Analyze original School Days disc → Run workflow**.
+
+O workflow devolve apenas relatórios técnicos (serial, hashes, inventário e contagem de candidatos por arquivo). Ele não publica nem armazena a ISO, os arquivos extraídos ou as falas detectadas. Consulte [o guia do runner](docs/WINDOWS_RUNNER_ANALYSIS.md).
+
+## Pipeline local alternativo
+
+Com 7-Zip e Python 3 instalados, uma imagem local pode ser analisada com:
 
 ```powershell
-.\scripts\verify-game-image.ps1
+.\scripts\verify-game-image.ps1 -ImagePath 'private\School Days - LXH.iso'
 .\scripts\analyze-disc.ps1 -IsoPath 'private\School Days - LXH.iso'
 python .\scripts\find-text-candidates.py .work\school-days\extracted .work\school-days\reports\text-candidates.csv
 ```
 
-4. Revise `disc-file-inventory.csv`, `disc-summary.json` e `text-candidates.csv`. A busca é preliminar: arquivos compactados/criptografados e texto incorporado a vídeos exigem análise específica.
-5. Registre as traduções em `translation/strings-template.csv`, preserve códigos de controle e teste menus, escolhas, backlog, salvamentos e finais.
-6. Quando existir uma imagem traduzida testada, gere um patch local com `scripts/create-translation-patch.ps1`.
+Consulte [o fluxo completo de tradução](docs/TRANSLATION_WORKFLOW.md).
 
-Consulte [o fluxo completo](docs/TRANSLATION_WORKFLOW.md).
+## Executar no PCSX2
 
-## Executar a imagem original ou traduzida
-
-Com PCSX2 instalado e BIOS obtida legalmente do seu próprio console, use:
+Com PCSX2 instalado e BIOS obtida legalmente do seu próprio console:
 
 ```powershell
 .\scripts\run-school-days.ps1 -ImagePath 'private\School Days - LXH.iso' -Fullscreen
 ```
 
-## Automação
+## Proteção dos dados
 
-O workflow `.github/workflows/windows-checks.yml` valida sintaxe e testes pequenos em um runner Windows temporário. Ele não baixa nem recebe a imagem do jogo.
-
-## O que ainda precisa ser analisado
-
-School Days L×H é apresentado como uma aventura de animação completa. Antes de traduzir os diálogos, precisamos verificar no disco se eles estão em scripts/texto, em recursos compactados ou incorporados nos vídeos. Menus e escolhas são os primeiros alvos; legendas de diálogos dependem da estrutura real dos recursos.
-
-## Privacidade e direitos autorais
-
-ISO, BIOS, assets extraídos e imagens modificadas são ignorados pelo Git. O projeto compartilha ferramentas, documentação, traduções originais e, após revisão, apenas um patch compatível com a revisão de origem — nunca a imagem integral do jogo.
+ISO, BIOS, arquivos extraídos e imagens modificadas permanecem fora do Git. O projeto deve compartilhar ferramentas, documentação, traduções originais e, após testes, um patch compatível com a revisão exata do disco — nunca a imagem integral do jogo.
